@@ -1,0 +1,11 @@
+CPU_Tctl_Value   | 61 degrees C      | ok
+P0_UMC0_CH_A0    | 43 degrees C      | ok
+P0_UMC5_CH_G0    | 86 degrees C      | cr
+CPU_MOSFET       | 47 degrees C      | ok
+SYS_Air_Inlet    | no reading        | ns
+MB_Air_Inlet     | 51 degrees C      | cr
+VDD_12_RUN       | 11.97 Volts       | ok
+CPU_FAN          | 966 RPM           | ok
+SYS_FAN_1        | 828 RPM           | ok
+SYS_FAN_2        | no reading        | ns
+PSU0_Temp        | disabled          | ns

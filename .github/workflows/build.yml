@@ -1,0 +1,57 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Check
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+          sh -n install.sh
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          version=$(test "$GITHUB_REF_TYPE" = tag && echo "$GITHUB_REF_NAME" || echo "dev-${GITHUB_SHA::7}")
+          mkdir dist
+          for arch in amd64 arm64; do
+            GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "dist/boxtemp-linux-$arch" .
+          done
+          cp boxtemp.service install.sh dist/
+          (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          test "$(dist/boxtemp-linux-amd64 version)" = "$version"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: boxtemp
+          path: dist/
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: boxtemp
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

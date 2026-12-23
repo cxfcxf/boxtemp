@@ -1,0 +1,20 @@
+[Unit]
+Description=Fan control by temperature (boxtemp)
+After=multi-user.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/boxtemp serve
+# Also after a crash or a hang: leave the fans at a safe speed.
+ExecStopPost=/usr/local/bin/boxtemp exit-fans
+Restart=always
+RestartSec=5
+WatchdogSec=90
+TimeoutStopSec=90
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
