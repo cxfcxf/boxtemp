@@ -21,6 +21,8 @@ type State struct {
 	DIMMs    []DIMM   `json:"dimms"`
 	CaseFans []string `json:"case_fans"`
 	CPUFan   string   `json:"cpu_fan"`
+
+	FanInfo map[string]FanInfo `json:"fan_info,omitempty"`
 }
 
 type FanState struct {
@@ -89,6 +91,8 @@ type CCD struct {
 }
 
 type History struct {
+	Time     []float64   `json:"time"`      // unix seconds of the watts and temperatures
+	DutyTime []float64   `json:"duty_time"` // unix seconds of the fan decisions
 	CPUWatts []float64   `json:"cpu_watts"`
 	CPUTemp  []float64   `json:"cpu_temp"`
 	Duty     []float64   `json:"duty"`

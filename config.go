@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -16,6 +17,14 @@ type Point struct {
 }
 
 type Curve []Point
+
+// FanInfo describes the fans behind one connector.
+type FanInfo struct {
+	Name  string `json:"name,omitempty"`  // like "Top fan"
+	Place string `json:"place,omitempty"` // front, top, top-rear or rear
+	Count int    `json:"count,omitempty"` // fans that share the connector
+	Out   bool   `json:"out,omitempty"`   // blows air out of the case
+}
 
 // At is linear between the points and flat outside them.
 func (c Curve) At(t float64) float64 {
@@ -54,6 +63,8 @@ type Config struct {
 	DIMMPrefix  string   `json:"dimm_prefix"`
 	CaseFans    []string `json:"case_fans"`
 	CPUFan      string   `json:"cpu_fan"`
+	// FanInfo says where the fans are, for the web page. It is optional.
+	FanInfo map[string]FanInfo `json:"fan_info,omitempty"`
 
 	// The raw command is: ipmitool raw FanCommand... PWM 0x01 DUTY
 	FanCommand []string `json:"fan_command"`
@@ -122,6 +133,17 @@ func (c Config) check() error {
 	for name, d := range map[string]int{"failsafe_duty": c.FailsafePct, "exit_duty": c.ExitPct} {
 		if d < 40 || d > 100 {
 			return fmt.Errorf("%s must be 40 to 100", name)
+		}
+	}
+	for k, f := range c.FanInfo {
+		if !slices.Contains(c.CaseFans, k) {
+			return fmt.Errorf("fan_info: %q is not in case_fans", k)
+		}
+		if !slices.Contains([]string{"", "front", "top", "top-rear", "rear"}, f.Place) {
+			return fmt.Errorf("fan_info %s: place must be front, top, top-rear or rear", k)
+		}
+		if f.Count < 0 || f.Count > 6 {
+			return fmt.Errorf("fan_info %s: count must be 1 to 6", k)
 		}
 	}
 	if len(c.FanCommand) == 0 || len(c.CasePWMs) == 0 {

@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>boxtemp</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23294048'/%3E%3Cpath d='M8 8C5 7 5 3 8 2c1 2 1 4 0 6 1-3 5-3 6 0-2 1-4 1-6 0 3 1 3 5 0 6-1-2-1-4 0-6-1 3-5 3-6 0 2-1 4-1 6 0' fill='%23f47230'/%3E%3C/svg%3E">
+<style>
+:root{
+  --page:#e4eaec; --case:#f8fafa; --board:#d3dde0; --part:#fbfdfc; --ink:#17242a; --soft:#50626a; --line:#c0cccf; --grid:#dde4e6;
+  --heat:#f47230; --heat-text:#a83c06; --fill:#ff8d4f; --glow:transparent; --air:#7f959c; --bad:#b3261e; --s1:#257de0; --s2:#00906f; --s3:#6a4ce2; --s4:#b0457b; --s5:#8a6a00;
+}
+@media (prefers-color-scheme:dark){:root{
+  --page:#0c1417; --case:#121d21; --board:#0f191c; --part:#203036; --ink:#e8eff0; --soft:#9db0b5; --line:#3a4c51; --grid:#26353a;
+  --heat:#e76624; --heat-text:#ff9d6b; --fill:#cb4a12; --glow:#e76624; --air:#4f6a72; --bad:#ff8a80; --s1:#338ced; --s2:#00a888; --s3:#9887ef; --s4:#e24d8b; --s5:#d28e05;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.45 Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:0 auto;padding:28px 24px 56px}
+h1{font-size:clamp(1.7rem,3.6vw,2.7rem);line-height:1.12;font-weight:600;margin:0;max-width:26ch;text-wrap:balance}
+h2{font-size:1.12rem;font-weight:600;margin:0 0 14px}
+.top{display:flex;flex-wrap:wrap;gap:20px 48px;align-items:end;justify-content:space-between;margin-bottom:26px}
+header>div{flex:1 1 420px}
+.host{color:var(--soft);margin:0 0 6px}
+.now{display:flex;gap:36px;margin:0}
+.now dt{color:var(--soft);font-size:.92rem}
+.now dd{margin:0;font-size:1.7rem;font-weight:600;line-height:1.15}
+.now small{font-size:.95rem;font-weight:400;color:var(--soft)}
+.warn{color:var(--heat-text)} .bad{color:var(--bad)}
+#alert{border-left:5px solid var(--bad);background:var(--case);padding:10px 16px;margin:0 0 22px}
+#alert[hidden]{display:none}
+.lost #live{opacity:.45}
+
+.two{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:36px;align-items:start}
+.case{display:grid;grid-template-columns:auto minmax(0,1fr) auto;overflow:hidden;background:var(--case);border:3px solid var(--line);border-radius:10px}
+.fans{grid-column:1;width:103px;display:flex;flex-direction:column;justify-content:space-around;gap:14px;padding:14px 8px;border-right:3px solid var(--line)}
+.fans.rear{grid-column:3;border-right:0;border-left:3px solid var(--line)}
+.fans.roof{grid-column:1/-1;width:auto;justify-content:center;flex-direction:row;gap:32px;padding:10px 14px;border-right:0;border-bottom:3px solid var(--line)}
+.fans.roof.back{justify-content:flex-end} .fans.roof.back .fan{flex-direction:row-reverse;text-align:right}
+.ends{display:flex;justify-content:space-between;margin:0 4px 6px;color:var(--soft);font-size:.95rem} .ends[hidden]{display:none}
+.fans.roof .fan{display:flex;align-items:center;gap:12px;text-align:left} .wheels{display:flex;flex-direction:column;gap:6px;align-items:center} .fans.roof .wheels{flex-direction:row}
+.fan .fn{display:block;color:var(--ink)} .fan .way{display:block}
+.draft{width:26px!important;height:52px!important} .draft line{stroke:var(--air);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:9 11}
+.fan{text-align:center;font-size:.86rem;color:var(--soft)}
+.fan svg{display:block;width:62px;height:62px}
+.fan circle{fill:none;stroke:var(--line);stroke-width:2} .fan path,.cooler path{fill:var(--soft)}
+.fan b{color:var(--ink);font-weight:600}
+.board{grid-column:2;min-width:0;margin:12px;padding:14px;overflow:hidden;border-radius:4px;display:grid;gap:14px}
+.board{background:var(--board);position:relative;align-content:start}
+.board>:not(.flow){position:relative}
+.flow{position:absolute;inset:0;width:100%;height:100%}
+.flow line{stroke:var(--air);stroke-width:1.5;stroke-dasharray:26 54;stroke-linecap:round;opacity:.55}
+.part{--h:0;background:color-mix(in oklab,var(--fill) calc(var(--h)*100%),var(--part));border:1px solid var(--line);border-radius:3px;transition:background-color .6s}
+.part.hot{border-color:var(--heat);box-shadow:0 0 0 1px var(--heat),0 0 26px -4px var(--glow)}
+.board.hot .air strong{color:var(--heat-text)}
+.air>*{background:var(--board);padding:0 6px;margin:0 -6px}
+.air{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 18px;font-size:.95rem}
+.sockets{display:grid;grid-template-columns:1fr minmax(120px,.9fr) 1fr;gap:14px}
+.sockets.nodimm{grid-template-columns:1fr}
+.sticks{display:flex;gap:6px;justify-content:center}
+.stick{flex:1;max-width:46px;min-width:0;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:7px 0;font-size:.9rem}
+.stick span{color:var(--soft)} .part.warmish span,.part.warmish small{color:inherit}
+.cpu{padding:12px;text-align:center;display:flex;flex-direction:column;justify-content:center;min-height:128px}
+.big{font-size:1.75rem;font-weight:600;line-height:1.1}
+.part small{color:var(--soft);font-size:.88rem;display:block}
+.threads{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;margin:9px auto 0;width:100%;max-width:170px}
+.threads i{height:6px;border-radius:1px;background:color-mix(in oklab,var(--ink) calc(12% + var(--u)*88%),transparent);transition:background-color .5s}
+.vram{height:5px;border-radius:3px;margin-top:7px;background:color-mix(in oklab,var(--ink) 14%,transparent)} .vram i{display:block;height:100%;border-radius:3px;background:var(--ink);opacity:.75}
+.cards{display:grid;gap:12px}
+.gpu{display:grid;grid-template-columns:auto 1fr auto;gap:4px 16px;align-items:center;padding:10px 14px}
+.gpu b{font-weight:600}
+.drive{justify-self:start;padding:6px 14px;display:flex;gap:14px;align-items:baseline}
+.note{color:var(--soft);font-size:.9rem;margin:10px 0 0}
+
+.why{list-style:none;margin:0;padding:0}
+.why li{padding:0 0 20px}
+.why .r{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.why b{font-weight:600}
+.meter{position:relative;height:12px;margin:7px 0 5px;background:var(--grid);border-radius:2px}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--heat);border-radius:2px 4px 4px 2px;transition:width .6s}
+.meter u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.why small{color:var(--soft);font-size:.88rem}
+
+section{margin-top:44px}
+.charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+h3{font-size:1rem;font-weight:600;margin:0 0 4px}
+.legend{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:.9rem;color:var(--soft);min-height:3em;align-content:start}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend b{color:var(--ink);font-weight:600}
+.plot{position:relative;height:170px;margin-top:6px}
+.plot svg{display:block;width:100%;height:100%;overflow:visible;touch-action:pan-y}
+.plot text{fill:var(--soft);font-size:12px} .plot .g{stroke:var(--grid)} .plot .x{stroke:var(--soft)}
+.plot polyline{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.plot circle{stroke:var(--page);stroke-width:2}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--case);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:.88rem;white-space:nowrap;z-index:2}
+.tip[hidden]{display:none} .tip div{display:flex;gap:8px;align-items:center} .tip i{width:10px;height:3px;border-radius:2px} .tip b{margin-left:auto;padding-left:10px;font-weight:600}
+svg:focus-visible,summary:focus-visible{outline:3px solid var(--s1);outline-offset:3px}
+
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;align-items:start}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);font-weight:400;vertical-align:top}
+tbody th{color:var(--soft)} thead th{font-weight:600} td{overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:600;padding:4px 0} details{margin-top:28px} details table{max-width:480px;margin-top:8px}
+footer{margin-top:36px;color:var(--soft);font-size:.9rem}
+@media (max-width:980px){.two,.charts,.facts{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:620px){
+  main{padding:20px 14px 40px} .now{gap:24px} .now dd{font-size:1.4rem}
+  .case{grid-template-columns:minmax(0,1fr)} .fans,.fans.rear,.board{grid-column:1}
+  .fans,.fans.rear{width:auto;flex-direction:row;border-right:0;border-left:0;border-bottom:3px solid var(--line)} .wheels{flex-direction:row}
+  .fan svg{width:52px;height:52px} .board{margin:8px;padding:10px} .sockets:not(.nodimm){grid-template-columns:1fr 1fr} .cpu{grid-row:1;grid-column:1/-1;min-height:0} .stick{min-height:84px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div id="alert" role="alert" hidden></div>
+  <div id="live">
+    <header class="top">
+      <div><p class="host" id="host"></p><h1 id="verdict">Reading the sensors…</h1></div>
+      <dl class="now" id="now"></dl>
+    </header>
+    <div class="two">
+      <div><div class="ends" id="ends" hidden><span>Front of the box</span><span>Rear of the box</span></div><div class="case" id="case"></div>
+        <p class="note">Parts turn orange as they get close to speeding up the fans. This is a sketch, not the real positions.</p></div>
+      <div><h2>What can speed up the fans</h2><ul class="why" id="why"></ul></div>
+    </div>
+    <section><h2>History</h2><div class="charts" id="charts"></div></section>
+    <section><h2>Details</h2><div class="facts" id="facts"></div>
+      <details><summary>All board sensors</summary><table id="board"></table></details></section>
+  </div>
+  <footer id="foot"></footer>
+</main>
+<noscript>This page needs JavaScript. For plain text, open /text.</noscript>
+<script>
+"use strict";
+// Every name from the server is put in as text, never as markup.
+const $=id=>document.getElementById(id), NS="http://www.w3.org/2000/svg";
+function el(tag,at,...kids){const e=document.createElement(tag);put(e,at);e.append(...kids.filter(k=>k!=null));return e}
+function sv(tag,at,...kids){const e=document.createElementNS(NS,tag);put(e,at);e.append(...kids);return e}
+function put(e,at){for(const k in at||{})e.setAttribute(k,at[k])}
+const has=v=>typeof v==="number"&&isFinite(v);
+const num=(v,d=0)=>has(v)?v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}):"–";
+const gib=v=>num(v/1024,1);
+const deg=v=>has(v)?Math.round(v)+"°":"–";
+const color=i=>`var(--s${i%5+1})`;
+const still=matchMedia("(prefers-reduced-motion:reduce)");
+const ORDER=["inlet","cpu","gpu","dimm"], LOW=20;
+
+function wants(c,t){if(t<=c[0].temp)return c[0].duty;for(let i=1;i<c.length;i++){const a=c[i-1],b=c[i];if(t<=b.temp)return a.duty+(b.duty-a.duty)*(t-a.temp)/(b.temp-a.temp)}return c.at(-1).duty}
+// 0 is cool, 0.5 is where the fans start to speed up, 1 is where they reach full speed.
+function heat(c,t){if(!c||!c.length||!has(t))return 0;const s=c[0].temp,f=c.at(-1).temp;return t<=s?Math.max(0,(t-LOW)/(s-LOW))*.5:Math.min(1,.5+.5*(t-s)/(f-s))}
+function warm(e,c,t){const h=heat(c,t);e.style.setProperty("--h",(h**1.7).toFixed(3));e.classList.toggle("warmish",h>.4);e.classList.toggle("hot",!!c&&has(t)&&t>c[0].temp)}
+const since=(st,t)=>(Date.parse(st.now)-Date.parse(t))/1000;
+function span(s){s=Math.max(0,Math.floor(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d} d ${h} h`:h?`${h} h ${m} min`:m?`${m} min`:`${s} s`}
+const hottest=(l,k="temp")=>(l||[]).filter(x=>has(x[k])).sort((a,b)=>b[k]-a[k])[0];
+function names(st){const g=hottest(st.gpus),d=hottest(st.dimms);return{inlet:"Air in the box",cpu:"Processor",gpu:g?g.name:"Graphics cards",dimm:d?"Memory stick "+d.slot:"Memory"}}
+
+function verdict(st){
+  const f=st.fan,n=names(st);
+  if(!f)return["Reading the sensors…",""];
+  const age=since(st,f.time);
+  if(age>60)return[`No fan decision for ${span(age)}`,"bad","The fan service may be stuck. On the server, run: systemctl status boxtemp."];
+  if(f.set_error)return["The board did not accept the fan speed","bad","On the server, run: journalctl -u boxtemp."];
+  if(f.state!=="ok")return[`Sensors are not answering, so the fans run at a safe ${f.target}%`,"bad","On the server, run: journalctl -u boxtemp."];
+  if(!Object.keys(st.bmc||{}).length||since(st,st.bmc_time)>60)return["The board sensors are not answering","bad","On the server, run: journalctl -u boxtemp."];
+  if(n[f.driver])return[`${n[f.driver]} is at ${deg((f.temps||{})[f.driver])} and sets the fan speed`,"warn"];
+  if(f.target<f.duty&&(f.duty-f.target>=2||f.target===f.min_duty))return["Everything has cooled down, and the fans are slowing",""];
+  return["Everything is cool, and the fans are at their slowest",""];
+}
+function problems(st){
+  const out=[],b=st.bmc||{};
+  if(st.fan&&Object.keys(b).length&&since(st,st.bmc_time)<=60)for(const k of[...(st.case_fans||[]),st.cpu_fan])if(k&&!b[k])out.push(`${((st.fan_info||{})[k]||{}).name?st.fan_info[k].name+" ("+k+")":k} is not turning, or has no reading.`);
+  for(const a of st.alarms||[])out.push(`${a} is past the board's own limit.`);
+  return out;
+}
+
+// The parts of the drawing are built once and then only updated, so the fans keep turning smoothly.
+const BLADE="M20 20C15 16 14 7 21 4c3 5 2 11-1 16";
+function blades(){const g=sv("g",{});for(let i=0;i<5;i++)g.append(sv("path",{d:BLADE,transform:`rotate(${i*72} 20 20)`}));g.style.transformOrigin="20px 20px";return g}
+function spinner(g){let a=null;return rpm=>{
+  if(still.matches||!rpm){if(a)a.pause();return}
+  if(!a)a=g.animate([{transform:"rotate(0)"},{transform:"rotate(360deg)"}],{duration:1000,iterations:Infinity});
+  a.playbackRate=rpm/1200;a.play()}} // about 1/20 of the real speed, so the eye can follow
+// Air leaving through the top.
+function draft(up,k){const l=[4,13,22].map((x,i)=>sv("line",{x1:x,x2:x,y1:50,y2:2,"stroke-dashoffset":i*7})),e=sv("svg",{class:"draft",viewBox:"0 0 26 52","aria-hidden":"true"},...l);
+  const a=still.matches?[]:l.map((x,i)=>x.animate([{strokeDashoffset:i*7+20},{strokeDashoffset:i*7}],{duration:700,iterations:Infinity}));
+  up.push(s=>{const v=(s.bmc||{})[k]||0;e.style.visibility=v?"":"hidden";for(const m of a)m.playbackRate=v/1200});return e}
+let shape="",draw=()=>{};
+function build(st){
+  const gpus=st.gpus||[],dimms=st.dimms||[],cf=st.case_fans||[],up=[];
+  const info=st.fan_info||{},sides={front:[],top:[],"top-rear":[],rear:[]},known=Object.values(info).some(f=>f.out);
+  for(const k of cf){const f=info[k]||{},b=el("b"),turn=[],pics=el("div",{class:"wheels"});
+    for(let i=0;i<Math.max(1,f.count||1);i++){const g=blades();turn.push(spinner(g));pics.append(sv("svg",{viewBox:"0 0 40 40","aria-hidden":"true"},sv("circle",{cx:20,cy:20,r:18.5}),g))}
+    (sides[f.place]||sides.front).push(el("div",{class:"fan",title:k},pics,el("div",{},f.name?el("span",{class:"fn"},f.name):null,el("span",{},b," rpm"),known?el("span",{class:"way"},f.out?"blows air out":"pulls air in"):null),f.out&&(f.place||"").startsWith("top")?draft(up,k):null));
+    up.push(s=>{const v=(s.bmc||{})[k];b.textContent=num(v);turn.forEach(t=>t(v))})}
+  const side=k=>sides[k].length?el("div",{class:"fans "+k},...sides[k]):null;
+  const top=[...sides.top,...sides["top-rear"]],roof=top.length?el("div",{class:"fans roof"+(sides["top-rear"].length&&!sides.top.length?" back":"")},...top):null;
+  const board=el("div",{class:"board"}),air=el("strong"),out=el("span");
+  const flow=sv("svg",{class:"flow","aria-hidden":"true"});for(let i=0;i<34;i++)flow.append(sv("line",{x1:0,x2:"100%",y1:7+i*14,y2:7+i*14,"stroke-dashoffset":(i*37)%80}));
+  board.append(flow,el("div",{class:"air"},air,out));
+  const anims=[...flow.children].map((l,i)=>{const o=(i*37)%80;return still.matches?null:l.animate([{strokeDashoffset:o+80},{strokeDashoffset:o}],{duration:1600+(i%3)*300,iterations:Infinity})});
+  up.push(s=>{const v=cf.map(k=>(s.bmc||{})[k]).filter(has),a=v.length?v.reduce((x,y)=>x+y)/v.length:0;flow.style.display=a?"":"none";for(const m of anims)if(m)m.playbackRate=a/1200});
+  up.push(s=>{const t=((s.fan||{}).temps||{}).inlet;air.textContent="Air in the box "+deg(t);const o=(s.bmc||{}).SYS_Air_Outlet;out.textContent=has(o)?"Air going out "+deg(o):"";const c=s.curves.inlet;board.classList.toggle("hot",!!c&&has(t)&&t>c[0].temp)});
+  const half=Math.ceil(dimms.length/2),stick=i=>{const t=el("b"),e=el("div",{class:"part stick"},el("span",{},dimms[i].slot),t);
+    up.push(s=>{const v=s.dimms[i].temp;t.textContent=deg(v);warm(e,s.curves.dimm,v)});return e};
+  const sticks=(a,b)=>el("div",{class:"sticks",role:"group","aria-label":"Memory sticks"},...Array.from({length:b-a},(_,i)=>stick(a+i)));
+  const ct=el("span",{class:"big"}),cn=el("small"),cw=el("small"),tn=(st.system.per_thread||[]).length,cells=Array.from({length:tn},()=>el("i")),cpu=el("div",{class:"part cpu"},cn,ct,cw,tn?el("div",{class:"threads",title:"One light per processor thread, brighter when busier"},...cells):null);
+  up.push(s=>{const y=s.system,t=has(y.cpu_temp)?y.cpu_temp:((s.fan||{}).temps||{}).cpu;cn.textContent=y.cpu_name||"Processor";ct.textContent=deg(t);
+    const r=(s.bmc||{})[s.cpu_fan];cw.textContent=[has(y.cpu_watts)&&num(y.cpu_watts)+" W",has(r)&&num(r)+" rpm"].filter(Boolean).join(", ");(y.per_thread||[]).forEach((v,i)=>cells[i]&&cells[i].style.setProperty("--u",Math.min(1,Math.sqrt(v/100)).toFixed(2)));warm(cpu,s.curves.cpu,t)});
+  board.append(dimms.length?el("div",{class:"sockets"},sticks(0,half),cpu,sticks(half,dimms.length)):el("div",{class:"sockets nodimm"},cpu));
+  const cards=el("div",{class:"cards"});
+  gpus.forEach((_,i)=>{const t=el("span",{class:"big"}),n=el("b"),m=el("small"),w=el("span"),mb=el("i"),e=el("div",{class:"part gpu"},t,el("div",{},n,m,el("div",{class:"vram",title:"Video memory used"},mb)),w);cards.append(e);
+    up.push(s=>{const g=s.gpus[i];t.textContent=deg(g.temp);n.textContent=g.name;w.textContent=num(g.watts)+" W";mb.style.width=(g.mem_total?100*g.mem_used/g.mem_total:0)+"%";
+      m.textContent=(g.use>0?`${num(g.use)}% busy`:"Idle")+`, ${gib(g.mem_used)} of ${gib(g.mem_total)} GiB used`+(has(g.fan)?g.fan>0?`, own fan ${num(g.fan)}%`:", own fan off":"");warm(e,s.curves.gpu,g.temp)})});
+  if(gpus.length)board.append(cards);
+  if((st.system.nvme||[]).length){const b=el("b");board.append(el("div",{class:"part drive"},"SSD",b));up.push(s=>{b.textContent=deg((s.system.nvme||[])[0])})}
+  $("ends").hidden=!Object.keys(info).length;
+  $("case").replaceChildren(...[roof,side("front"),board,side("rear")].filter(Boolean));
+  draw=s=>up.forEach(f=>f(s));
+}
+
+const meters={};
+function why(st){
+  const f=st.fan||{},t=f.temps||{},n=names(st),ul=$("why");
+  for(const k of ORDER){
+    const c=st.curves[k];if(!c||!c.length)continue;
+    let m=meters[k];
+    if(!m){m=meters[k]={n:el("b"),v:el("b"),s:el("span"),i:el("i"),u:el("u"),r:el("small")};
+      ul.append(el("li",{},el("div",{class:"r"},m.n,el("span",{},m.v," ",m.s)),el("div",{class:"meter","aria-hidden":"true"},m.i,m.u),m.r))}
+    const s=c[0].temp,e=c.at(-1).temp,x=t[k],pc=v=>Math.min(100,Math.max(0,(v-LOW)/(e-LOW)*100));
+    m.n.textContent=n[k];m.v.textContent=deg(x);m.i.style.width=(has(x)?pc(x):0)+"%";m.u.style.left=pc(s)+"%";
+    const over=has(x)&&x>s;m.s.className=over?"warn":"";
+    m.s.textContent=!has(x)?"no reading":over?`asks for ${Math.round(wants(c,x))}% fans`:`${Math.floor(s-x)}° to spare`;
+    m.r.textContent=`Fans speed up from ${s}°, full speed at ${e}°`;
+  }
+}
+
+function chart(title,unit,floor,pick){
+  const legend=el("div",{class:"legend"}),svg=sv("svg",{tabindex:"0",role:"img"}),tip=el("div",{class:"tip",hidden:""}),box=el("div",{class:"plot"},svg,tip);
+  $("charts").append(el("div",{},el("h3",{},title),legend,box));
+  let data=null,at=null; // at: seconds before now under the pointer
+  const L=34,R=8,T=8,B=22;
+  function paint(){
+    if(!data)return;const{series,times,now}=data,W=box.clientWidth,H=box.clientHeight,n=times.length;
+    svg.setAttribute("aria-label",`${title}. `+series.map(s=>`${s.name} ${num(s.v.at(-1))}${unit}`).join(", "));
+    const all=series.flatMap(s=>s.v);svg.replaceChildren();if(n<2||!all.length){svg.append(sv("text",{x:L,y:H/2},"Collecting readings…"));tip.hidden=true;return}
+    let lo=floor??Math.min(...all),hi=Math.max(...all);if(floor==null&&hi-lo<12){const m=(hi+lo)/2;lo=m-6;hi=m+6}
+    const raw=(hi-lo)/3||1,p=10**Math.floor(Math.log10(raw)),step=[1,2,5,10].map(x=>x*p).find(x=>x>=raw);
+    lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;if(hi===lo)hi+=step;
+    const total=Math.max(1,now-times[0]),X=t=>L+(W-L-R)*(1-(now-t)/total),Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+    for(let v=lo;v<=hi+1e-9;v+=step){svg.append(sv("line",{class:"g",x1:L,x2:W-R,y1:Y(v),y2:Y(v)}),sv("text",{x:L-7,y:Y(v)+4,"text-anchor":"end"},num(v)))}
+    svg.append(sv("text",{x:L,y:H-4},span(total)+" ago"),sv("text",{x:W-R,y:H-4,"text-anchor":"end"},"now"));
+    for(const s of series){const o=n-s.v.length,l=sv("polyline",{points:s.v.map((v,i)=>i+o>=0?`${X(times[i+o]).toFixed(1)},${Y(v).toFixed(1)}`:"").join(" ")});l.style.stroke=s.c;svg.append(l)}
+    if(at==null){tip.hidden=true;return}
+    let k=0;times.forEach((t,i)=>{if(Math.abs(now-t-at)<Math.abs(now-times[k]-at))k=i});
+    const x=X(times[k]);svg.append(sv("line",{class:"x",x1:x,x2:x,y1:T,y2:H-B}));tip.replaceChildren(el("div",{},span(now-times[k])+" ago"));
+    for(const s of series){const v=s.v[k-(n-s.v.length)];if(!has(v))continue;const d=sv("circle",{cx:x,cy:Y(v),r:5}),i=el("i");d.style.fill=i.style.background=s.c;svg.append(d);tip.append(el("div",{},i,s.name,el("b",{},num(v)+unit)))}
+    tip.hidden=false;const w=tip.offsetWidth;tip.style.left=(x+12+w>W?Math.max(0,x-12-w):x+12)+"px";
+  }
+  const span0=()=>data?data.now-data.times[0]:0;
+  svg.addEventListener("pointermove",e=>{if(!data)return;const r=svg.getBoundingClientRect(),q=(e.clientX-r.left-L)/(r.width-L-R);at=(1-Math.min(1,Math.max(0,q)))*span0();paint()});
+  svg.addEventListener("pointerleave",()=>{at=null;paint()});svg.addEventListener("blur",()=>{at=null;paint()});
+  svg.addEventListener("keydown",e=>{const d={ArrowLeft:1,ArrowRight:-1}[e.key];if(!d||!data)return;e.preventDefault();at=Math.min(span0(),Math.max(0,(at??0)+d*span0()/40));paint()});
+  new ResizeObserver(paint).observe(box);
+  return st=>{data=pick(st);legend.replaceChildren(...data.series.map(s=>{const i=el("i");i.style.background=s.c;return el("span",{},i,s.name+" ",el("b",{},num(s.v.at(-1))+unit))}));paint()};
+}
+const charts=[];
+function series(st,cpu,gpu){const h=st.history;return[{name:"Processor",c:color(0),v:h[cpu]||[]},...(h[gpu]||[]).map((v,i)=>({name:((st.gpus||[])[i]||{}).name||"Card "+(i+1),c:color(i+1),v:v||[]}))].filter(s=>s.v.length)}
+function makeCharts(){
+  const sec=st=>Date.parse(st.now)/1000;
+  charts.push(chart("Temperature","°",null,st=>({now:sec(st),times:st.history.time||[],series:series(st,"cpu_temp","gpu_temp")})),
+    chart("Power"," W",0,st=>({now:sec(st),times:st.history.time||[],series:series(st,"cpu_watts","gpu_watts")})),
+    chart("Case fan speed","%",0,st=>({now:sec(st),times:st.history.duty_time||[],series:[{name:"Case fans",c:"var(--soft)",v:st.history.duty||[]}]})));
+}
+
+function table(head,rows){const t=el("table");if(head)t.append(el("thead",{},el("tr",{},...head.map(h=>el("th",{scope:"col"},h)))));
+  t.append(el("tbody",{},...rows.filter(Boolean).map(([k,...v])=>el("tr",{},el("th",{scope:"row"},k),...v.map(x=>el("td",{},x))))));return t}
+function facts(st){
+  const y=st.system,g=st.gpus||[],row=(k,f)=>[k,...g.map(f)],out=[];
+  if(g.length)out.push(el("div",{},table(["Cards",...g.map(x=>x.name)],[
+    row("Power",x=>`${num(x.watts)} of ${num(x.limit)} W`),row("Busy",x=>num(x.use)+"%"),row("Memory used",x=>`${gib(x.mem_used)} of ${num(x.mem_total/1024)} GiB`),
+    row("Own fan",x=>has(x.fan)?num(x.fan)+"%":"–"),row("Core clock",x=>num(x.clock_sm)+" MHz"),row("Memory clock",x=>num(x.clock_mem)+" MHz"),
+    row("Slot speed",x=>`Gen ${num(x.pcie_gen)} ×${num(x.pcie_lanes)}`),row("Power state",x=>x.pstate||"–")])));
+  out.push(el("div",{},table([y.cpu_name||"Processor",""],[["Busy",num(y.busy,1)+"%"],["Power",num(y.cpu_watts)+" W"],["Cores",`${y.cores} cores, ${y.threads} threads`],
+    ["Load",(y.load||[]).map(v=>num(v,2)).join(", ")],(y.ccds||[]).length?["Core groups",y.ccds.map(c=>deg(c.temp)).join(", ")]:null,["Cooler",st.fan?`${st.fan.cpu_duty}%, ${num((st.bmc||{})[st.cpu_fan])} rpm`:"–"]])));
+  out.push(el("div",{},table(["System",""],[["Memory used",`${num(y.ram_used,1)} of ${num(y.ram_total)} GiB`],["Swap used",`${num(y.swap_used,1)} of ${num(y.swap_total)} GiB`],
+    ["Disk free",`${num(y.disk_free)} of ${num(y.disk_total)} GiB`],y.link?["Network "+y.link,`${num(y.rx,2)} in, ${num(y.tx,2)} out MiB/s`]:null,["Running for",span(y.uptime)]])));
+  $("facts").replaceChildren(...out);
+  const curveNames=new Set([...(st.case_fans||[]),st.cpu_fan]);
+  $("board").replaceChildren(...table(null,Object.entries(st.bmc||{}).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,num(v)+(curveNames.has(k)||/FAN/i.test(k)?" rpm":"°")])).childNodes);
+}
+
+function show(st){
+  const f=st.fan,[text,tone,help]=verdict(st),bad=[help,...problems(st)].filter(Boolean),box=((f||{}).temps||{}).inlet;
+  const rpm=(st.case_fans||[]).map(k=>(st.bmc||{})[k]).filter(has),avg=rpm.length?rpm.reduce((a,b)=>a+b)/rpm.length:NaN;
+  $("host").textContent=st.host;if($("verdict").textContent!==text)$("verdict").textContent=text;$("verdict").className=tone;
+  const item=(k,v,s)=>el("div",{},el("dt",{},k),el("dd",{},v,s?el("small",{}," "+s):null)),w=[(st.system||{}).cpu_watts,...(st.gpus||[]).map(g=>g.watts)];
+  $("now").replaceChildren(item("Air in the box",deg(box)),item(f&&f.watch_only?"Fans would be at":"Case fans",f?f.duty+"%":"–",has(avg)?num(avg)+" rpm":""),item("Processor and cards",w.every(has)?num(w.reduce((a,b)=>a+b))+" W":"–"));
+  $("alert").hidden=!bad.length;$("alert").textContent=bad.join(" ");
+  const sig=JSON.stringify([(st.gpus||[]).length,(st.dimms||[]).map(d=>d.slot),st.case_fans,st.fan_info,(st.system.per_thread||[]).length,!(st.system.nvme||[]).length]);
+  if(sig!==shape){shape=sig;build(st)}
+  if(!charts.length)makeCharts();
+  draw(st);why(st);charts.forEach(c=>c(st));facts(st);
+  $("foot").textContent=`boxtemp ${st.version}. This page only shows readings; it cannot change the fans.`+(f&&f.watch_only?" Watch only: another program runs the fans.":"");
+  document.title=`${bad.length?"⚠ ":""}${deg(box)} box, ${f?f.duty:"–"}% fans`;
+}
+
+let good=null,timer=0;
+async function tick(){
+  clearTimeout(timer);
+  try{const r=await fetch("state",{cache:"no-store",signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error(r.status);const st=await r.json();document.body.classList.remove("lost");good=new Date();show(st)}
+  catch(e){console.error(e);document.body.classList.add("lost");$("alert").hidden=false;
+    $("alert").textContent=good?`Lost contact with the server. These are the readings from ${good.toLocaleTimeString()}. Trying again.`:"The server is not answering. Trying again.";document.title="⚠ no contact"}
+  if(!document.hidden)timer=setTimeout(tick,2000);
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();else clearTimeout(timer)});
+tick();
+</script>
+</body>
+</html>

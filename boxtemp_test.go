@@ -186,6 +186,60 @@ func TestScreenFitsEveryWindow(t *testing.T) {
 	}
 }
 
+func TestPicture(t *testing.T) {
+	f := &FanState{State: stateOK, Driver: "gpu", Duty: 40, Target: 40, MinDuty: 30, Temps: map[string]float64{"inlet": 44, "cpu": 60, "gpu": 67, "dimm": 57}}
+	placed, one := sample(f), sample(f)
+	placed.FanInfo = map[string]FanInfo{"SYS_FAN_1": {Name: "Top fan", Place: "top-rear", Out: true}, "SYS_FAN_3": {Name: "Front pair", Count: 2}, "SYS_FAN_4": {Name: "Back fan", Place: "rear"}}
+	one.GPUs, one.DIMMs = one.GPUs[:1], nil
+	for name, st := range map[string]State{"placed": placed, "one card": one, "plain": sample(f), "empty": {Now: time.Now()}} {
+		v := view{State: st, drawn: true, turn: map[string]float64{}}
+		for w := 1; w <= 200; w += 3 {
+			for h := 1; h <= 70; h += 2 {
+				v.spin(.1)
+				rows := v.render(w, h)
+				if len(rows) > h {
+					t.Fatalf("%s %dx%d: %d rows", name, w, h, len(rows))
+				}
+				for _, r := range rows {
+					if r.width() != w {
+						t.Fatalf("%s %dx%d: row is %d wide: %q", name, w, h, r.width(), r)
+					}
+				}
+			}
+		}
+	}
+	var b strings.Builder
+	for _, r := range (view{State: placed, drawn: true}).render(134, 40) {
+		b.WriteString(r.String() + "\n")
+	}
+	for _, want := range []string{"Front of the box", "Top fan", "blows air out", "Front pair", "Back fan", "EPYC", "RTX 3090", "67", "H0", "HISTORY", "NUMBERS", "b numbers"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q is missing in\n%s", want, b.String())
+		}
+	}
+}
+
+func TestFanLooksTheSameAfterFullTurns(t *testing.T) {
+	for _, at := range []float64{0, .1, .2} {
+		if wheel(at) != wheel(at+500) {
+			t.Errorf("the fan at %.1f changes after 500 turns", at)
+		}
+	}
+	if wheel(0) == wheel(.1) {
+		t.Error("the fan does not turn")
+	}
+}
+
+func TestOnlyChangedLinesAreSent(t *testing.T) {
+	var p painter
+	p.paint([]row{{t2("a")}, {t2("b")}}, 9, 2)
+	if got := p.paint([]row{{t2("a")}, {t2("c")}}, 9, 2); got != "\x1b[2;1Hc\x1b[K" {
+		t.Errorf("%q", got)
+	}
+}
+
+func t2(s string) span { return span{s, text} }
+
 func TestStatusPageOnlyReads(t *testing.T) {
 	s := &server{cfg: defaultConfig(), st: sample(nil)}
 	srv := httptest.NewServer(s.handler())
@@ -197,7 +251,7 @@ func TestStatusPageOnlyReads(t *testing.T) {
 	for _, c := range []struct {
 		method, path string
 		code         int
-	}{{"GET", "/", 200}, {"POST", "/state", 405}, {"PUT", "/", 405}, {"DELETE", "/state", 405}, {"GET", "/fans", 404}} {
+	}{{"GET", "/", 200}, {"GET", "/text", 200}, {"POST", "/text", 405}, {"POST", "/state", 405}, {"PUT", "/", 405}, {"DELETE", "/state", 405}, {"GET", "/fans", 404}} {
 		req, _ := http.NewRequest(c.method, srv.URL+c.path, nil)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -206,6 +260,45 @@ func TestStatusPageOnlyReads(t *testing.T) {
 		resp.Body.Close()
 		if resp.StatusCode != c.code {
 			t.Errorf("%s %s: %d, want %d", c.method, c.path, resp.StatusCode, c.code)
+		}
+	}
+}
+
+func TestFanInfo(t *testing.T) {
+	for in, ok := range map[string]bool{
+		`{"SYS_FAN_1": {"name": "Top fan", "place": "top-rear"}, "SYS_FAN_3": {"place": "front", "count": 2}}`: true,
+		`{"SYS_FAN_9": {"place": "top"}}`:   false,
+		`{"SYS_FAN_1": {"place": "under"}}`: false,
+		`{"SYS_FAN_1": {"count": 7}}`:       false,
+	} {
+		path := filepath.Join(t.TempDir(), "c.json")
+		if err := os.WriteFile(path, []byte(`{"fan_info": `+in+`}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := loadConfig(path)
+		if (err == nil) != ok {
+			t.Errorf("%s: %v", in, err)
+		}
+		if ok && c.FanInfo["SYS_FAN_3"].Count != 2 {
+			t.Errorf("not read: %+v", c.FanInfo)
+		}
+	}
+}
+
+func TestBrowsersGetThePage(t *testing.T) {
+	s := &server{cfg: defaultConfig(), st: sample(nil)}
+	for accept, want := range map[string]string{"text/html,application/xhtml+xml": "text/html", "*/*": "text/plain", "": "text/plain"} {
+		req := httptest.NewRequest("GET", "/", nil)
+		req.Header.Set("Accept", accept)
+		rec := httptest.NewRecorder()
+		s.handler().ServeHTTP(rec, req)
+		if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, want) {
+			t.Errorf("Accept %q: got %s, want %s", accept, got, want)
+		}
+	}
+	for _, bad := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "src=\"http", "@import"} {
+		if strings.Contains(page, bad) {
+			t.Errorf("the page must not use %s", bad)
 		}
 	}
 }

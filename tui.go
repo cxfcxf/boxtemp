@@ -69,6 +69,12 @@ func clean(st *State) {
 	for i := range st.CaseFans {
 		st.CaseFans[i] = fix(st.CaseFans[i])
 	}
+	info := map[string]FanInfo{}
+	for k, f := range st.FanInfo {
+		f.Name = fix(f.Name)
+		info[fix(k)] = f
+	}
+	st.FanInfo = info
 }
 
 func raisePeaks(peaks map[string]float64, st State) {
@@ -91,23 +97,41 @@ var colours = map[string]string{
 	cyan: "38;5;81", blue: "38;5;111", head: "1;38;5;117", rule: "38;5;240", banner: "1;38;5;16;48;5;81",
 }
 
-func paint(rows []row) string {
+// painter sends only the lines that changed, so moving fans cost little over a slow connection.
+type painter struct {
+	w, h int
+	last []string
+}
+
+func (p *painter) paint(rows []row, w, h int) string {
 	var b strings.Builder
-	b.WriteString("\x1b[H")
-	for i, r := range rows {
-		if i > 0 {
-			b.WriteString("\r\n")
-		}
-		for _, x := range r {
-			if c := colours[x.c]; c != "" {
-				b.WriteString("\x1b[" + c + "m" + x.s + "\x1b[0m")
-			} else {
-				b.WriteString(x.s)
-			}
-		}
-		b.WriteString("\x1b[K")
+	if w != p.w || h != p.h || len(rows) != len(p.last) {
+		b.WriteString("\x1b[2J")
+		p.w, p.h, p.last = w, h, make([]string, len(rows))
 	}
-	b.WriteString("\x1b[J")
+	for i, r := range rows {
+		if s := line(r); s != p.last[i] {
+			fmt.Fprintf(&b, "\x1b[%d;1H%s\x1b[K", i+1, s)
+			p.last[i] = s
+		}
+	}
+	return b.String()
+}
+
+// line adds the colours. A span has the name of a colour or a terminal code of its own.
+func line(r row) string {
+	var b strings.Builder
+	for _, x := range r {
+		c, ok := colours[x.c]
+		if !ok {
+			c = x.c
+		}
+		if c != "" {
+			b.WriteString("\x1b[" + c + "m" + x.s + "\x1b[0m")
+		} else {
+			b.WriteString(x.s)
+		}
+	}
 	return b.String()
 }
 
@@ -152,13 +176,23 @@ func watch(addr string) error {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGWINCH, syscall.SIGTERM, syscall.SIGHUP)
 
-	v := view{peaks: map[string]float64{}}
+	v := view{peaks: map[string]float64{}, drawn: true, turn: map[string]float64{}}
 	var latest State
+	var p painter
+	const frame = 100 * time.Millisecond
+	frames := time.NewTicker(frame)
+	defer frames.Stop()
 	for {
 		if w, h, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
-			fmt.Print(paint(v.render(w-1, h)))
+			fmt.Print(p.paint(v.render(w-1, h), w, h))
+		}
+		moving := frames.C
+		if !v.drawn || v.paused || v.lost != "" {
+			moving = nil
 		}
 		select {
+		case <-moving:
+			v.spin(frame.Seconds())
 		case a := <-answers:
 			if a.err != nil {
 				v.lost = a.err.Error()
@@ -173,6 +207,8 @@ func watch(addr string) error {
 			switch {
 			case !ok || k == 'q' || k == 'Q' || k == 3:
 				return nil
+			case k == 'b' || k == 'B':
+				v.drawn = !v.drawn
 			case k == ' ':
 				v.paused = !v.paused
 				if !v.paused {

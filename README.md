@@ -44,6 +44,7 @@ To update, run `install.sh` again and restart the service.
 - A sensor past the board's own limit still counts.
 - If the sensors stop answering, the fans go to 80%.
 - When the service stops, crashes or hangs, the fans go to 60%, and systemd starts it again.
+- Open `http://SERVER:9177` in a browser for a live web page. It is part of the program, loads nothing from the internet and shows the same readings as the screen. `/text` is the plain text screen and `/state` is the JSON.
 - The status page only reads. No request can change a fan. It has no password, so by default only the server itself can open it.
 
 ## Settings
@@ -60,11 +61,14 @@ To update, run `install.sh` again and restart the service.
 ```
 
 - `listen`: `:9177` lets every computer that can reach the server see the temperatures. Then use
-  `boxtemp -addr SERVER:9177`, or `curl SERVER:9177` for one plain text screen.
+  `boxtemp -addr SERVER:9177`, open `http://SERVER:9177` in a browser, or `curl SERVER:9177` for one plain text screen.
 - `curves`: `inlet` (air at the board), `cpu`, `gpu` and `dimm` (RAM). Straight lines between the points.
+- `fan_info`: where the fans are, for the drawing on the web page. `place` is `front`, `top`, `top-rear` or `rear`, and `count` is
+  how many fans share the connector. `out` marks a fan that blows air out: `"fan_info": {"SYS_FAN_1": {"name": "Top fan", "place": "top", "out": true}, "SYS_FAN_3": {"name": "Front pair", "place": "front", "count": 2}}`
+  Fans in the same place are drawn in the order of `case_fans`, from the top down.
 - `cpu_fan_curve`: for the CPU cooler, which follows the CPU alone.
 
-Keys on the screen: Space pauses, `r` resets the highest values, `q` quits.
+The live screen opens as a drawing of the box. `b` switches to the numbers and back, Space pauses, `r` resets the highest values, `q` quits.
 
 ## Build
 

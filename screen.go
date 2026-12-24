@@ -161,6 +161,9 @@ type view struct {
 	peaks  map[string]float64
 	paused bool
 	lost   string // why the service cannot be reached
+
+	drawn bool               // show the box as a picture
+	turn  map[string]float64 // how far each drawn fan has turned
 }
 
 func (v view) sensor(name string) *float64 {
@@ -444,11 +447,17 @@ func (v view) render(w, h int) []row {
 	}
 	title := split(row{t(" BOXTEMP   " + v.Host + "   " + status)}, row{t(when)}, w).String()
 	rows := []row{{{padR(cut(title, w), w), banner}}}
-	rows = append(rows, v.cooling(w)...)
-	if w < 75 || h < 22 {
-		rows = append(rows, v.small()...)
-	} else {
-		rows = append(rows, v.large(w, h)...)
+	var drawing []row
+	if v.drawn {
+		drawing = v.picture(w, h)
+	}
+	switch {
+	case drawing != nil:
+		rows = append(rows, drawing...)
+	case w < 75 || h < 22:
+		rows = append(append(rows, v.cooling(w)...), v.small()...)
+	default:
+		rows = append(append(rows, v.cooling(w)...), v.large(w, h)...)
 	}
 
 	issues := v.issues()
@@ -464,11 +473,21 @@ func (v view) render(w, h int) []row {
 	for len(rows) < h-2 {
 		rows = append(rows, nil)
 	}
-	rows = append(rows[:h-2], row{foot}, split(row{{" Space pause   r reset highs   q quit", muted}}, row{{v.Version, muted}}, w))
+	rows = append(rows[:h-2], row{foot}, split(row{{v.keys(drawing != nil), muted}}, row{{v.Version, muted}}, w))
 	for i := range rows {
 		rows[i] = rows[i].fit(w)
 	}
 	return rows
+}
+
+func (v view) keys(picture bool) string {
+	switch {
+	case picture:
+		return " b numbers   Space pause   r reset highs   q quit"
+	case v.drawn:
+		return " a larger window shows the box   Space pause   r reset highs   q quit"
+	}
+	return " b box   Space pause   r reset highs   q quit"
 }
 
 func (v view) totalWatts() *float64 {
@@ -600,22 +619,9 @@ func (v view) large(w, h int) []row {
 		rows = append(rows, section("HISTORY", w, "the last minutes   /   average · highest"))
 	}
 	trace := func(name string, vals []float64, unit, tone string) {
-		if len(rows)+8 >= h-2 { // 8 rows above this part
-			return
+		if len(rows)+8 < h-2 { // 8 rows above this part
+			rows = append(rows, trace(name, vals, unit, tone, w))
 		}
-		n := w - 42
-		vals = vals[max(0, len(vals)-n):]
-		note := ""
-		if len(vals) > 0 {
-			lo, hi, sum := vals[0], vals[0], 0.0
-			for _, x := range vals {
-				lo, hi, sum = min(lo, x), max(hi, x), sum+x
-			}
-			note = fmt.Sprintf("avg %.0f%s   max %.0f%s", sum/float64(len(vals)), unit, hi, unit)
-			rows = append(rows, row{{" " + padR(cut(name, 10), 11), muted}, {spark(vals, n, lo, max(hi, lo+4)), tone}, {padL(note, 28), muted}})
-			return
-		}
-		rows = append(rows, row{{" " + padR(cut(name, 10), 11), muted}, {strings.Repeat("·", n), tone}})
 	}
 	trace("CPU", v.History.CPUWatts, " W", cyan)
 	for i, g := range v.GPUs {
@@ -630,6 +636,80 @@ func (v view) large(w, h int) []row {
 		trace("Fans %", v.History.Duty, "%", mint)
 	}
 	return rows
+}
+
+func trace(name string, vals []float64, unit, tone string, w int) row {
+	n := w - 42
+	vals = vals[max(0, len(vals)-n):]
+	label := span{" " + padR(cut(name, 10), 11), muted}
+	if len(vals) == 0 {
+		return row{label, {strings.Repeat("·", n), tone}}
+	}
+	lo, hi, sum := vals[0], vals[0], 0.0
+	for _, x := range vals {
+		lo, hi, sum = min(lo, x), max(hi, x), sum+x
+	}
+	note := fmt.Sprintf("avg %.0f%s   max %.0f%s", sum/float64(len(vals)), unit, hi, unit)
+	return row{label, {spark(vals, n, lo, max(hi, lo+4)), tone}, {padL(note, 28), muted}}
+}
+
+// picture is the box view: the drawing first, then as much of the rest as fits. Nil when the window is too small.
+func (v view) picture(w, h int) []row {
+	if w < 75 {
+		return nil
+	}
+	cool := v.cooling(w)
+	room := h - 3 // title and two rows at the bottom
+	short := cool[:2]
+	rows, drawing := cool, v.box(w, room-len(cool))
+	if drawing == nil {
+		rows, drawing = short, v.box(w, room-len(short))
+	}
+	if drawing == nil {
+		return nil
+	}
+	box, side := v.boxWidth(w)
+	if side > 0 {
+		z := side - 2
+		right := append(append(history(v.traces(), z), nil, section("NUMBERS", z, "")), v.small()...)
+		if len(rows) > len(short) {
+			drawing = append(v.cooling(box)[len(short):], drawing...)
+		}
+		return append(append([]row{}, short...), pair(drawing, right, box)...)
+	}
+	for i := range drawing {
+		drawing[i] = append(row{t(strings.Repeat(" ", (w-box)/2))}, drawing[i]...)
+	}
+	rows = append(append([]row{}, rows...), drawing...)
+	if room-len(rows) >= 2 {
+		rows = append(rows, section("HISTORY", w, "the last minutes   /   average · highest"))
+		for _, l := range v.traces() {
+			if len(rows) < room {
+				rows = append(rows, trace(l.name, l.vals, l.unit, l.tone, w))
+			}
+		}
+	}
+	return rows
+}
+
+type traceLine struct {
+	name       string
+	vals       []float64
+	unit, tone string
+}
+
+// traces is the history the box view shows, the most useful first.
+func (v view) traces() (out []traceLine) {
+	short := func(i int) string { return strings.TrimPrefix(v.GPUs[i].Name, "RTX ") }
+	for i := range min(len(v.GPUs), len(v.History.GPUTemp)) {
+		out = append(out, traceLine{short(i) + " °C", v.History.GPUTemp[i], "°", gold})
+	}
+	out = append(out, traceLine{"CPU °C", v.History.CPUTemp, "°", gold}, traceLine{"Fans %", v.History.Duty, "%", mint},
+		traceLine{"CPU W", v.History.CPUWatts, " W", cyan})
+	for i := range min(len(v.GPUs), len(v.History.GPUWatts)) {
+		out = append(out, traceLine{short(i) + " W", v.History.GPUWatts[i], " W", blue})
+	}
+	return out
 }
 
 // perCore joins neighbours until every thread fits in the width.

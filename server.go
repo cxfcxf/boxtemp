@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,11 @@ import (
 	"syscall"
 	"time"
 )
+
+// page is the web page. It draws what /state says and loads nothing else.
+//
+//go:embed page.html
+var page string
 
 type server struct {
 	cfg Config
@@ -72,6 +78,7 @@ func (s *server) cycle(c *controller) FanState {
 	defer s.mu.Unlock()
 	s.st.Fan = &f
 	s.st.History.Duty = push(s.st.History.Duty, ptr(float64(f.Duty)))
+	s.st.History.DutyTime = push(s.st.History.DutyTime, ptr(unixNow()))
 	if bmcErr == nil {
 		s.st.BMC, s.st.Alarms, s.st.BMCTime = bmc.values, bmc.alarms, time.Now()
 		s.st.DIMMs = bmc.dimms(s.cfg.DIMMPrefix)
@@ -125,6 +132,7 @@ func (s *server) sample(ctx context.Context) {
 			s.st.GPUs, s.st.GPUTime = gpus, time.Now()
 		}
 		hi := &s.st.History
+		hi.Time = push(hi.Time, ptr(unixNow()))
 		hi.CPUWatts, hi.CPUTemp = push(hi.CPUWatts, sys.CPUWatts), push(hi.CPUTemp, sys.CPUTemp)
 		for i, g := range s.st.GPUs {
 			if i == len(hi.GPUWatts) {
@@ -163,7 +171,7 @@ func (s *server) handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(b)
 	})
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+	text := func(w http.ResponseWriter, _ *http.Request) {
 		b, err := s.json(false)
 		var st State
 		if err != nil || json.Unmarshal(b, &st) != nil {
@@ -172,6 +180,21 @@ func (s *server) handler() http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		io.WriteString(w, plain(st, 106, 35))
+	}
+	mux.HandleFunc("GET /text", text)
+	// Browsers get the web page, curl gets the text screen.
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Vary", "Accept")
+		if !strings.Contains(r.Header.Get("Accept"), "text/html") {
+			text(w, r)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Cache-Control", "no-cache")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		io.WriteString(w, page)
 	})
 	return mux
 }
@@ -179,7 +202,7 @@ func (s *server) handler() http.Handler {
 func serve(cfg Config) error {
 	host, _, _ := strings.Cut(hostname(), ".")
 	s := &server{cfg: cfg, st: State{Version: version, Host: host, Curves: cfg.Curves,
-		Inlet: cfg.InletSensor, CaseFans: cfg.CaseFans, CPUFan: cfg.CPUFan}}
+		Inlet: cfg.InletSensor, CaseFans: cfg.CaseFans, CPUFan: cfg.CPUFan, FanInfo: cfg.FanInfo}}
 	if !cfg.WatchOnly && os.Geteuid() != 0 {
 		return errors.New("controlling the fans needs root")
 	}
@@ -236,5 +259,7 @@ func notify(msg string) {
 	defer c.Close()
 	c.Write([]byte(msg))
 }
+
+func unixNow() float64 { return float64(time.Now().UnixMilli()) / 1000 }
 
 func ptr[T any](v T) *T { return &v }
